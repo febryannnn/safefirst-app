@@ -2,7 +2,7 @@ import type { DetectionResult, Health, Job } from "./types";
 
 export const mockHealth: Health = {
   status: "ok", detector: "rfdetr-medium", conf: 0.25, required_ppe: ["helmet", "vest"],
-  limits: { max_upload_mb: 100, max_duration_s: 60 }, vlm_mode: "mock", vlm_status: "ok",
+  limits: { max_upload_mb: 100, max_duration_s: 60 },
 };
 
 export function mockResult(id: string, type: "image" | "video"): DetectionResult {
@@ -18,11 +18,7 @@ export function mockResult(id: string, type: "image" | "video"): DetectionResult
     timeline: video
       ? [{ frame: 120, t: 4.8, worker_id: 2, event: "vest_missing" }, { frame: 410, t: 16.4, worker_id: 1, event: "helmet_missing" }]
       : [],
-    scene_violations: [
-      { rule_id: "MOCK-R1", description: "[SAMPLE DATA] A worker is in the work area without complete PPE.", confidence: 0.8, frame_index: 120, worker_ids: [2] },
-    ],
-    vlm_status: "ok",
-    model: { detector: "rfdetr-medium", tracker: "bytetrack", vlm: "mock-vlm" },
+    model: { detector: "rfdetr-medium", tracker: "bytetrack" },
     required_ppe: ["helmet", "vest"],
     processing_s: 4.2,
   };

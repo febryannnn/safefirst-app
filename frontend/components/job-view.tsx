@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -16,7 +16,6 @@ const Wrap = ({ children }: { children: React.ReactNode }) => <div className="wr
 export function JobView({ id }: { id: string }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const doneAt = useRef<number | null>(null);
 
   useEffect(() => {
     let stop = false;
@@ -28,14 +27,9 @@ export function JobView({ id }: { id: string }) {
         fails = 0;
         if (stop) return;
         setJob(j);
-        if (j.status === "failed") return;
-        if (j.status === "done") {
-          doneAt.current ??= Date.now();
-          // lanjut polling selama VLM masih berjalan (maks 3 menit)
-          if (j.result?.vlm_status !== "pending" || Date.now() - doneAt.current > 180_000) return;
-        }
+        if (j.status === "failed" || j.status === "done") return;
       } catch (e) {
-        if (e instanceof ApiError && /not found/.test(e.message)) return void setError(e.message);
+        if (e instanceof ApiError && /not found|tidak ditemukan/.test(e.message)) return void setError(e.message);
         if (++fails >= 5) return void setError(e instanceof Error ? e.message : "Failed to load the job");
       }
       timer = setTimeout(tick, 1500);

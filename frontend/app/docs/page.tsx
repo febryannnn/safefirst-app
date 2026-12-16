@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Docs · SafeFirst" };
 
 const TOC = [
   ["start", "Quick start"], ["status", "Compliance status"], ["how", "How it works"],
-  ["api", "API"], ["results", "Result format"], ["vlm", "VLM integration"], ["limits", "Limitations"],
+  ["api", "API"], ["results", "Result format"], ["limits", "Limitations"],
 ] as const;
 
 const ENDPOINTS = [
-  ["GET", "/api/health", "Detector status, upload limits, and VLM status."],
+  ["GET", "/api/health", "Detector status, available models, and upload limits."],
   ["POST", "/api/detect/image", "Upload an image (multipart). The result is returned directly."],
   ["POST", "/api/detect/video", "Upload a video (multipart). Returns a job_id."],
   ["GET", "/api/jobs/{job_id}", "Job status (queued, running, done, failed) with the result."],
@@ -72,10 +72,7 @@ Browser ── direct upload ──► API (Modal, CPU)
                             4. PPE ↔ worker matching + smoothing over frames
                                   │
                                   ▼
-                            detector result available
-                                  │
-                                  ▼
-                            VLM service (optional, fails soft)
+                            per-worker report + annotated media
 `}</CodeBlock>
           <div className="mt-4" />
           <P>PPE is matched to workers by box overlap and body region: helmet and goggles on the upper part, vest on the torso. One PPE item counts for one worker only. Status is smoothed with a majority vote over the last few frames so it does not flicker.</P>
@@ -112,32 +109,11 @@ curl $API/api/jobs/1a4b33eeac7f
     "missing": ["vest"], "status": "tidak_patuh"
   }],
   "timeline": [{"frame": 120, "t": 4.8, "worker_id": 2, "event": "vest_missing"}],
-  "scene_violations": [],
-  "vlm_status": "ok",
   "required_ppe": ["helmet", "vest"]
 }
 `}</CodeBlock>
           <div className="mt-4" />
-          <P><code className="text-foreground">null</code> inside <code className="text-foreground">ppe</code> means that PPE item was not selected. <code className="text-foreground">vlm_status</code> is one of <code className="text-foreground">pending</code>, <code className="text-foreground">ok</code>, <code className="text-foreground">unavailable</code>, atau <code className="text-foreground">timeout</code>.</P>
-
-          <H2 id="vlm">VLM integration</H2>
-          <P>Scene analysis is called over HTTP on a separate service. A dummy service is connected for now; the real one only has to follow the same contract, then the backend is redeployed with <code className="rounded bg-muted px-1.5 py-0.5 text-sm text-foreground">VLM_MODE=remote</code> and <code className="rounded bg-muted px-1.5 py-0.5 text-sm text-foreground">VLM_BASE_URL</code>.</P>
-          <CodeBlock label="VLM service contract">{`
-POST {VLM_BASE_URL}/analyze        (Authorization: Bearer <key>, optional)
-{
-  "video_id": "abc123",
-  "frames": [{"index": 120, "timestamp_s": 4.8, "image_b64": "..."}],
-  "tracks": [{"worker_id": 3, "frame_index": 120, "bbox": [x1,y1,x2,y2],
-              "ppe": {"helmet": true, "vest": false, "gloves": false, "goggles": false}}]
-}
-→ 200 {"violations": [{"rule_id": "...", "description": "...", "confidence": 0.82,
-                       "frame_index": 120, "worker_ids": [3]}],
-       "model": "...", "latency_ms": 2300}
-
-GET {VLM_BASE_URL}/health → {"status": "ok"}
-`}</CodeBlock>
-          <div className="mt-4" />
-          <P>If the VLM fails or is slow, the detector result is still delivered and the interface shows a warning. The VLM never changes the per-worker compliance status.</P>
+          <P><code className="text-foreground">null</code> inside <code className="text-foreground">ppe</code> means that PPE item was not selected.</P>
 
           <H2 id="limits">Limitations</H2>
           <Alert className="mb-4"><Info /><AlertTitle>Academic prototype</AlertTitle>

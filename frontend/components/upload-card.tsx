@@ -42,6 +42,13 @@ export function UploadCard({ health }: { health: Health | null }) {
     setPreview(u);
     return () => URL.revokeObjectURL(u);
   }, [file]);
+  // cacheComponents keeps this page alive (hidden) while a job page is open. Clear the upload when
+  // it is hidden or shown again, so "New analysis" always starts from an empty form.
+  useEffect(() => {
+    const reset = () => { setFile(null); setProgress(null); setDrag(false); if (input.current) input.current.value = ""; };
+    reset();
+    return reset;
+  }, []);
   const toggle = (p: PPEName, on: boolean) => { touched.current = true; setPpe((cur) => (on ? [...cur, p] : cur.filter((x) => x !== p))); };
 
   function pick(f: File | undefined) {

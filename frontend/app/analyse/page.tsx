@@ -20,7 +20,7 @@ export default function Analyse() {
     <div className="wrap space-y-8 pb-16 pt-14">
       <div className="max-w-2xl space-y-2">
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Analyze PPE compliance</h1>
-        <p className="text-muted-foreground">Upload CCTV footage. The system detects workers, checks the required PPE per person, then assesses scene-level safety rules.</p>
+        <p className="text-muted-foreground">Upload CCTV footage. The system detects workers, and checks the required PPE per person.</p>
       </div>
       {err && (
         <Alert variant="destructive"><AlertTriangle /><AlertTitle>The server could not be reached</AlertTitle>
@@ -39,7 +39,6 @@ export default function Analyse() {
                 </div>
                 <dl className="space-y-2">
                   <div className="flex justify-between"><dt className="text-muted-foreground">Detector</dt><dd className="font-medium">{health.detector}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Scene analysis (VLM)</dt><dd className="font-medium">{health.vlm_status === "ok" ? (health.vlm_mode === "mock" ? "Sample data" : "Active") : "Unavailable"}</dd></div>
                 </dl>
               </>
             )}

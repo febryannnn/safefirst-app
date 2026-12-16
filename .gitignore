@@ -1,45 +1,27 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
+# OS and editors
 .DS_Store
-*.pem
+.claude/
+.agents/
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
+# Python
+__pycache__/
+*.pyc
+.venv/
 
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
-.vercel
-
-# typescript
+# Node / Next.js
+node_modules/
+.next/
+out/
 *.tsbuildinfo
 next-env.d.ts
-/gitignore
-.agents
-.claude
-AGENTS.md
+
+# Secrets and local env
+.env
+.env.*
+!.env.local.example
+
+# Training checkpoints outside models/ (only models/ is published, via Git LFS)
+/*.pt
+/*.pth
+/*.ckpt
+/references.zip

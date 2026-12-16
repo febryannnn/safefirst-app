@@ -2,7 +2,6 @@
 export type PPEName = "helmet" | "vest" | "gloves" | "goggles";
 export type WorkerStatus = "patuh" | "tidak_patuh" | "tidak_pasti";
 export type ModelId = "rfdetr" | "yolo";
-export type VlmStatus = "pending" | "ok" | "unavailable" | "timeout";
 
 export interface Worker {
   worker_id: number;
@@ -14,9 +13,6 @@ export interface Worker {
   crop_url?: string;
 }
 export interface TimelineEvent { frame: number; t: number; worker_id: number; event: string; crop_url?: string }
-export interface SceneViolation {
-  rule_id: string; description: string; confidence: number; frame_index: number; worker_ids: number[];
-}
 export interface DetectionResult {
   job_id: string;
   media: {
@@ -25,10 +21,7 @@ export interface DetectionResult {
   };
   workers: Worker[];
   timeline: TimelineEvent[];
-  scene_violations: SceneViolation[];
-  vlm_status: VlmStatus;
-  vlm_detail?: string;
-  model: { detector: string; tracker: string; vlm: string | null };
+  model: { detector: string; tracker: string };
   required_ppe: PPEName[];
   processing_s: number;
 }
@@ -42,6 +35,5 @@ export interface Job {
 export interface Health {
   status: string; detector: string; conf: number; required_ppe: PPEName[];
   limits: { max_upload_mb: number; max_duration_s: number };
-  vlm_mode: string; vlm_status: string;
   models?: { id: ModelId; label: string }[];
 }
