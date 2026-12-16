@@ -1,51 +1,109 @@
+<div align="center">
+
 # SafeFirst
 
-PPE compliance monitoring for construction sites. Upload a CCTV photo or video, choose which personal protective equipment is required, and get a report for every worker: who is compliant, what is missing, and a cropped photo as evidence.
+**PPE compliance monitoring for construction sites, from CCTV photos and video.**
 
-![Workers on a construction site, each labeled compliant or missing a vest](frontend/public/photos/result-site.jpg)
+Upload footage, choose the required protective equipment, and get a report for every worker on camera.
 
-Final Project, Computer Vision (PCVK), Institut Teknologi Sepuluh Nopember, Group 6.
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?logo=tailwindcss&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![Modal](https://img.shields.io/badge/Modal-7FEE64?logo=modal&logoColor=black)
+
+<img src="docs/screenshots/home.png" alt="SafeFirst home page" width="100%">
+
+</div>
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Pipeline](#pipeline)
+- [Models](#models)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [API](#api)
+- [Configuration](#configuration)
+- [Limitations](#limitations)
 
 ## Features
 
-- **Image and video input.** Videos are tracked with ByteTrack so each worker keeps an ID across frames.
-- **Two detectors, selectable per analysis.** RF-DETR Medium or YOLO26 Medium.
-- **Configurable rules.** Require any combination of helmet, vest, gloves and goggles.
-- **Per-worker report.** Status, missing items and a crop of the worker. For videos, also the moment of each violation, clickable to jump there.
-- **Annotated output.** Download-ready image or H.264 video with boxes and status labels.
+- **Photo and video input.** In videos, each worker is tracked across frames with ByteTrack.
+- **Selectable detector.** Run the analysis with RF-DETR Medium or YOLO26 Medium.
+- **Selectable rules.** Require any combination of helmet, vest, gloves and goggles.
+- **Per-worker report.** Click a worker to see what was checked, what is missing and a cropped photo of that person.
+- **Violation timeline.** For videos, jump straight to the second a violation was detected.
 
-## How it works
+## Screenshots
 
-```mermaid
-flowchart LR
-    A[Photo or video] --> B[FastAPI on Modal]
-    B --> C{Detector}
-    C -->|rfdetr| D[RF-DETR Medium]
-    C -->|yolo| E[YOLO26 Medium]
-    D --> F[Person NMS]
-    E --> F
-    F --> G[ByteTrack<br/>video only]
-    G --> H[PPE to worker<br/>association]
-    H --> I[Temporal smoothing]
-    I --> J[Per-worker report<br/>+ annotated media]
-    J --> K[Next.js UI]
-```
+### Upload and configure
 
-1. **Detection.** The detector predicts five classes: `person`, `helmet`, `vest`, `gloves`, `goggles`.
-2. **Person NMS.** Near-identical person boxes (IoU > 0.7) are merged so one worker is not counted twice.
-3. **Tracking.** For videos, sampled at about 12 fps, ByteTrack assigns an ID to each person.
-4. **Association.** Each PPE box is matched to a worker by box overlap and body region (a helmet must be near the head, a vest on the torso).
-5. **Smoothing.** In videos, PPE state is a majority vote over the last 9 processed frames.
-6. **Verdict.** `patuh` (compliant), `tidak_patuh` (non-compliant) or `tidak_pasti` (uncertain: the worker is too small or tracked too briefly).
+Choose a photo or video, a detection model and the PPE that is required.
+
+<img src="docs/screenshots/analyze.png" alt="Analyze page with a construction photo selected, model picker and PPE checkboxes" width="100%">
+
+### Analysis result
+
+Annotated footage, a compliance summary and the status of every detected worker.
+
+<img src="docs/screenshots/result.png" alt="Result page showing four workers, two compliant and two missing a vest" width="100%">
+
+### Per-worker report
+
+Each worker opens into a report with the violations and a crop from the original frame.
+
+<img src="docs/screenshots/worker-report.png" alt="Report for Worker 2: helmet present, vest not detected, with a cropped photo" width="100%">
+
+## Pipeline
+
+<img src="docs/pipeline.webp" alt="SafeFirst pipeline: a PPE detection branch and a scene-aware VLM rule branch feeding a compliance decision" width="100%">
+
+The system is designed as two branches that meet in a decision stage:
+
+1. **PPE detection branch.** A fine-tuned detector finds workers and PPE, then each PPE box is assigned to one worker by body region (head, eyes, torso, hands). The output is a PPE set per worker.
+2. **Scene-aware rule branch.** A frozen VLM (Qwen2.5-VL-7B) recognizes the scene, retrieves the safety rules relevant to it from a knowledge base, and judges the footage against them.
+3. **Decision.** A deterministic check compares the required PPE with each worker's detected PPE. Uncertain cases are escalated.
+
+### Implementation status
+
+| Component | Status |
+|---|---|
+| PPE detector (RF-DETR Medium, YOLO26 Medium) | ✅ In this repository |
+| PPE to worker association | ✅ In this repository |
+| Person NMS, ByteTrack tracking, temporal smoothing (video) | ✅ In this repository |
+| Deterministic PPE check | ✅ In this repository, with required PPE selected by the user |
+| Web app and per-worker report | ✅ In this repository |
+| VLM scene recognizer and rule knowledge base | 🚧 In development, added separately |
+| VLM safety judge and uncertain-case re-check | 🚧 In development, added separately |
+
+> The diagram shows YOLO11 as the reference detector. The current app runs RF-DETR Medium and YOLO26 Medium, which fill the same role.
+
+## Models
+
+Weights are in [`models/`](models) and stored with Git LFS. All three predict the same five classes: `person`, `helmet`, `vest`, `gloves`, `goggles`.
+
+| Model | File | Size | Training resolution | Used in the app |
+|---|---|---:|---:|---|
+| RF-DETR Medium | [`models/rfdetr.pt`](models/rfdetr.pt) | 135 MB | 704 px | ✅ `model=rfdetr` (default) |
+| YOLO26 Medium | [`models/yolom26.pt`](models/yolom26.pt) | 44 MB | 1280 px | ✅ `model=yolo` |
+| D-FINE | [`models/dfine.pt`](models/dfine.pt) | 78 MB | 640 px | ⏳ Weights available, not integrated yet |
 
 ## Tech stack
 
-| Part | Stack |
+| Layer | Technology |
 |---|---|
-| Frontend | Next.js 16, React 19, Tailwind CSS 4, shadcn/ui |
-| API | FastAPI on [Modal](https://modal.com) |
-| Inference | PyTorch on NVIDIA L4, `rfdetr`, `ultralytics`, `supervision`, `trackers` |
-| Video | OpenCV, FFmpeg |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui |
+| Backend API | Python 3.11, FastAPI |
+| Infrastructure | Modal (serverless, NVIDIA L4 GPU) |
+| Detection | PyTorch, `rfdetr`, `ultralytics` |
+| Tracking | ByteTrack via `trackers`, `supervision` |
+| Image and video processing | OpenCV, FFmpeg |
 
 ## Project structure
 
@@ -53,17 +111,15 @@ flowchart LR
 .
 ├── frontend/            Next.js web app
 │   ├── app/             pages: home, analyse, jobs/[id], docs
-│   ├── components/
+│   ├── components/      UI components
 │   └── lib/             API client and types
 ├── backend/
 │   ├── modal_app.py     Modal app: API + one GPU worker per detector
 │   └── ppe/
 │       ├── config.py    environment-driven settings
 │       └── pipeline.py  detection, NMS, tracking, association, rendering
-└── models/              weights, stored with Git LFS
-    ├── rfdetr.pt        RF-DETR Medium
-    ├── yolom26.pt       YOLO26 Medium
-    └── dfine.pt         D-FINE (not wired into the app yet)
+├── models/              model weights (Git LFS)
+└── docs/                diagram and screenshots
 ```
 
 ## Getting started
@@ -72,10 +128,10 @@ flowchart LR
 
 - Node.js 20+
 - Python 3.11+
+- [Git LFS](https://git-lfs.com)
 - A [Modal](https://modal.com) account
-- [Git LFS](https://git-lfs.com) to download the weights
 
-### 1. Clone
+### 1. Clone the repository
 
 ```bash
 git lfs install
@@ -83,30 +139,35 @@ git clone https://github.com/febryannnn/safefirst-app.git
 cd safefirst-app
 ```
 
-### 2. Deploy the backend
+### 2. Upload the weights to Modal
 
 ```bash
 pip install modal fastapi
 modal setup
-
 modal volume create ppe-weights
 modal volume put ppe-weights models/rfdetr.pt /rfdetr.pt
 modal volume put ppe-weights models/yolom26.pt /yolom26.pt
+```
 
+### 3. Deploy the backend
+
+```bash
 cd backend
-DETECTOR_WEIGHTS=/weights/rfdetr.pt YOLO_WEIGHTS=/weights/yolom26.pt \
+DETECTOR_WEIGHTS=/weights/rfdetr.pt \
+YOLO_WEIGHTS=/weights/yolom26.pt \
 ALLOWED_ORIGINS=http://localhost:3000 \
 modal deploy modal_app.py
 ```
 
-Modal prints the API URL at the end of the deploy.
+Modal prints the API URL when the deploy finishes.
 
-### 3. Run the frontend
+### 4. Run the frontend
 
 ```bash
 cd frontend
 npm install
-cp .env.local.example .env.local   # set NEXT_PUBLIC_API_BASE_URL to the Modal URL
+cp .env.local.example .env.local
+# set NEXT_PUBLIC_API_BASE_URL in .env.local to your Modal API URL
 npm run dev
 ```
 
@@ -124,11 +185,13 @@ Open http://localhost:3000. To try the UI without a backend, set `NEXT_PUBLIC_US
 | `GET` | `/api/jobs/{job_id}/video` | Annotated video |
 | `GET` | `/api/jobs/{job_id}/crops/{name}` | Cropped worker or violation photo |
 
-Both `POST` endpoints take `multipart/form-data`:
+Both `POST` endpoints accept `multipart/form-data`:
 
-- `file`: the image or video
-- `required_ppe` (optional): comma-separated, any of `helmet,vest,gloves,goggles`
-- `model` (optional): `rfdetr` (default) or `yolo`
+| Field | Required | Value |
+|---|---|---|
+| `file` | yes | Image or video file |
+| `required_ppe` | no | Comma-separated: `helmet`, `vest`, `gloves`, `goggles` |
+| `model` | no | `rfdetr` (default) or `yolo` |
 
 ```bash
 curl -F file=@site.jpg -F required_ppe=helmet,vest -F model=yolo \
@@ -137,25 +200,33 @@ curl -F file=@site.jpg -F required_ppe=helmet,vest -F model=yolo \
 
 ## Configuration
 
-Backend settings are read from environment variables at deploy time.
+Backend settings are environment variables, read at deploy time.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DETECTOR_WEIGHTS` | `/weights/rfdetr_medium_ep14.ckpt` | RF-DETR weights path in the volume |
-| `YOLO_WEIGHTS` | `/weights/yolo26m_1280.pt` | YOLO weights path in the volume |
+| `DETECTOR_WEIGHTS` | `/weights/rfdetr_medium_ep14.ckpt` | RF-DETR weights path in the Modal volume |
+| `YOLO_WEIGHTS` | `/weights/yolo26m_1280.pt` | YOLO weights path in the Modal volume |
 | `CONF` | `0.25` | Detection confidence threshold |
+| `PERSON_NMS_IOU` | `0.7` | IoU above which two person boxes are treated as one |
 | `REQUIRED_PPE` | `helmet,vest` | PPE required when a request does not specify any |
 | `PROCESS_FPS` | `12` | Frames per second analyzed in videos |
 | `MAX_UPLOAD_MB` | `100` | Upload size limit |
 | `MAX_DURATION_S` | `60` | Video length limit |
-| `ALLOWED_ORIGINS` | localhost:3000 | CORS origins, comma-separated |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | CORS origins, comma-separated |
 | `PPE_GPU` | `L4` | Modal GPU type |
 
 ## Limitations
 
 - This is an academic prototype. Do not use it as the only basis for safety decisions.
 - Accuracy has not been measured end to end on real CCTV footage.
-- ByteTrack uses motion and box position only, without re-identification. A worker who leaves the frame or is occluded for long can come back with a new ID.
+- ByteTrack has no re-identification. A worker who leaves the frame or is occluded for long can return with a new ID.
 - Very small or distant workers are hard to detect.
 - Person NMS can merge two people who overlap almost completely in crowded scenes.
-- Uploaded results are temporary and deleted after about 24 hours.
+
+---
+
+<div align="center">
+
+Final Project, Computer Vision (PCVK) · Institut Teknologi Sepuluh Nopember · Group 6
+
+</div>
