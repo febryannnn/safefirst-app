@@ -40,6 +40,9 @@ MAX_DURATION_S = _i("MAX_DURATION_S", 60)  # [ISI] batas durasi video; default 6
 JOB_TTL_H = _i("JOB_TTL_H", 24)
 
 
+# URL preview/branch Vercel, mis. https://safefirst-app-git-main-<akun>.vercel.app
+ALLOWED_ORIGIN_REGEX = os.environ.get("ALLOWED_ORIGIN_REGEX", r"https://safefirst-app(-[a-z0-9-]+)?\.vercel\.app") or None
+
 ALLOWED_ORIGINS = [
     o.strip()
     for o in os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")

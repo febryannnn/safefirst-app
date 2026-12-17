@@ -32,7 +32,7 @@ jobs_vol = modal.Volume.from_name("ppe-jobs" + _SFX, create_if_missing=True)
 jobs_state = modal.Dict.from_name("ppe-jobs-state" + _SFX, create_if_missing=True)
 
 # Env diteruskan dari mesin deploy ke container.
-_ENV_KEYS = ["CONF", "REQUIRED_PPE", "MAX_UPLOAD_MB", "MAX_DURATION_S", "ALLOWED_ORIGINS", "PROCESS_FPS",
+_ENV_KEYS = ["CONF", "REQUIRED_PPE", "MAX_UPLOAD_MB", "MAX_DURATION_S", "ALLOWED_ORIGINS", "ALLOWED_ORIGIN_REGEX", "PROCESS_FPS",
              "DETECTOR_WEIGHTS", "YOLO_WEIGHTS", "YOLO_IMGSZ",
              "VLM_ENABLED", "VLM_BACKEND", "VLM_SAMPLE_FPS", "VLM_MIN_WORKER_PX"]
 # Variabel yang dibaca saat import modul harus ikut ke container (modul diimpor ulang di sana).
@@ -244,7 +244,7 @@ def api():
     from ppe import config as C
 
     web = FastAPI(title="PPE Compliance API")
-    web.add_middleware(CORSMiddleware, allow_origins=C.ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+    web.add_middleware(CORSMiddleware, allow_origins=C.ALLOWED_ORIGINS, allow_origin_regex=C.ALLOWED_ORIGIN_REGEX, allow_methods=["*"], allow_headers=["*"])
 
     def _save(file: UploadFile, allowed: set[str]) -> tuple[str, str]:
         ext = os.path.splitext(file.filename or "")[1].lower()
