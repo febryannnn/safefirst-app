@@ -236,10 +236,11 @@ def cleanup():
 @modal.asgi_app()
 def api():
     import shutil
+    import threading
 
     import cv2
     from fastapi.middleware.cors import CORSMiddleware
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
 
     from ppe import config as C
 
@@ -337,20 +338,35 @@ def api():
             raise HTTPException(404, "Job tidak ditemukan atau sudah kedaluwarsa")
         return {k: st.get(k) for k in ("status", "progress", "result", "error")} | {"job_id": job_id}
 
+    media_lock = threading.Lock()
+
     def _media(job_id: str, name: str, mime: str):
         if not job_id.isalnum():
             raise HTTPException(404)
         p = f"{JOBS}/{job_id}/{name}"
-        for attempt in range(3):  # container lain mungkin belum melihat file baru: reload lalu coba lagi
-            if os.path.exists(p):
-                break
-            try:
-                jobs_vol.reload()
-            except Exception:  # noqa: BLE001
-                time.sleep(0.4)
-        if not os.path.exists(p):
-            raise HTTPException(404, "Media tidak ditemukan")
-        return FileResponse(p, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+        is_video = mime.startswith("video/")
+        local = f"/tmp/media/{job_id}/{name}"  # salinan lokal untuk video (FileResponse perlu Range)
+        headers = {"Cache-Control": "private, max-age=3600"}
+        if is_video and os.path.exists(local):
+            return FileResponse(local, media_type=mime, headers=headers)
+        for attempt in range(4):
+            # Volume tidak terlihat selama reload(): reload dan pembacaan file harus bergantian.
+            with media_lock:
+                if not os.path.exists(p):
+                    try:
+                        jobs_vol.reload()  # container lain mungkin baru saja menulis file ini
+                    except Exception:  # noqa: BLE001
+                        pass
+                if os.path.exists(p):
+                    if is_video:
+                        os.makedirs(os.path.dirname(local), exist_ok=True)
+                        shutil.copyfile(p, local + ".part")
+                        os.replace(local + ".part", local)
+                        return FileResponse(local, media_type=mime, headers=headers)
+                    with open(p, "rb") as f:
+                        return Response(f.read(), media_type=mime, headers=headers)
+            time.sleep(0.3 * (attempt + 1))
+        raise HTTPException(404, "Media tidak ditemukan")
 
     @web.get("/api/jobs/{job_id}/video")
     def video(job_id: str):

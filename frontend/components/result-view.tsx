@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mediaUrl, USE_MOCK } from "@/lib/api";
+import { MediaImage } from "./media-image";
 import type { DetectionResult, PPEName, VlmResult, Worker } from "@/lib/types";
 import { WorkerDialog } from "./worker-dialog";
 import { AREA_LABEL, eventLabel, PPE_LABEL, PpeCell, StatusBadge } from "./status";
@@ -109,7 +110,7 @@ export function ResultView({ r }: { r: DetectionResult }) {
               <video ref={video} src={url} controls playsInline className="w-full rounded-lg bg-black" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt="PPE detection result" className="w-full rounded-lg" />
+              <MediaImage src={url} alt="PPE detection result" className="w-full rounded-lg" />
             )}
           </CardContent>
         </Card>
@@ -156,7 +157,7 @@ export function ResultView({ r }: { r: DetectionResult }) {
                         <span className="flex items-center gap-3">
                           {w.crop_url && (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={mediaUrl(w.crop_url)} alt="" className="h-12 w-9 rounded-md bg-muted object-cover" />
+                            <MediaImage src={mediaUrl(w.crop_url)} alt="" className="h-12 w-9 rounded-md bg-muted object-cover" />
                           )}
                           Worker {w.worker_id}
                         </span>

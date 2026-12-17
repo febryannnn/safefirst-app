@@ -3,6 +3,7 @@
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { mediaUrl } from "@/lib/api";
+import { MediaImage } from "./media-image";
 import type { DetectionResult, PPEName, Worker } from "@/lib/types";
 import { AREA_LABEL, eventLabel, PPE_LABEL, StatusBadge } from "./status";
 
@@ -39,7 +40,7 @@ export function WorkerDialog({
               <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/10">
                 {worker.crop_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(worker.crop_url)} alt={`Worker ${worker.worker_id}, cropped from the footage`} className="h-full max-h-80 w-full object-contain" />
+                  <MediaImage src={mediaUrl(worker.crop_url)} alt={`Worker ${worker.worker_id}, cropped from the footage`} className="h-full max-h-80 w-full object-contain" />
                 ) : (
                   <div className="grid aspect-[3/4] place-items-center p-4 text-center text-sm text-muted-foreground">No cropped photo available</div>
                 )}
@@ -101,7 +102,7 @@ export function WorkerDialog({
                       >
                         {e.crop_url && (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={mediaUrl(e.crop_url)} alt="" className="h-16 w-12 rounded-lg bg-muted object-cover" />
+                          <MediaImage src={mediaUrl(e.crop_url)} alt="" className="h-16 w-12 rounded-lg bg-muted object-cover" />
                         )}
                         <span>
                           <span className="flex items-center gap-1 text-muted-foreground"><Clock className="size-3.5" /> {fmtT(e.t)}</span>
