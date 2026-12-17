@@ -31,6 +31,8 @@ export function UploadCard({ health }: { health: Health | null }) {
   const maxMb = health?.limits.max_upload_mb ?? 100;
   const [ppe, setPpe] = useState<PPEName[]>(["helmet", "vest"]);
   const [model, setModel] = useState<ModelId>("rfdetr");
+  const [vlm, setVlm] = useState(false);
+  const vlmOn = health?.vlm?.enabled === true;
   const [preview, setPreview] = useState<string | null>(null);
   const touched = useRef(false);
 
@@ -63,7 +65,7 @@ export function UploadCard({ health }: { health: Health | null }) {
     const kind = IMG.includes(file.type) ? "image" : "video";
     setProgress(0);
     try {
-      const id = await uploadMedia(file, kind, PPE_ALL.filter((p) => ppe.includes(p)), model, setProgress);
+      const id = await uploadMedia(file, kind, PPE_ALL.filter((p) => ppe.includes(p)), model, vlmOn && vlm, setProgress);
       router.push(`/jobs/${id}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed");
@@ -132,6 +134,17 @@ export function UploadCard({ health }: { health: Health | null }) {
               </div>
               <p className="text-xs text-muted-foreground">Workers are always detected. A worker is non-compliant if any selected PPE is missing.</p>
             </fieldset>
+            {vlmOn && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-4 text-sm">
+                <Checkbox className="mt-0.5" checked={vlm} disabled={busy} onCheckedChange={(v) => setVlm(v === true)} />
+                <span>
+                  <span className="block font-medium">Add scene-aware VLM check</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Recognizes the work area and checks site rules with a vision-language model. The required PPE then also follows the area. Slower: the first request can take several minutes while the model loads.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
         )}
         <input ref={input} type="file" hidden accept={[...IMG, ...VID].join(",")} onChange={(e) => pick(e.target.files?.[0])} />

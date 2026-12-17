@@ -30,7 +30,7 @@ export async function getJob(id: string): Promise<Job> {
 }
 
 /** Upload a file; resolves with the job_id. Upload progress via XHR. */
-export function uploadMedia(file: File, kind: "image" | "video", ppe: PPEName[], model: ModelId, onProgress: (p: number) => void): Promise<string> {
+export function uploadMedia(file: File, kind: "image" | "video", ppe: PPEName[], model: ModelId, useVlm: boolean, onProgress: (p: number) => void): Promise<string> {
   if (USE_MOCK) {
     return new Promise((res) => {
       let p = 0;
@@ -55,6 +55,7 @@ export function uploadMedia(file: File, kind: "image" | "video", ppe: PPEName[],
     fd.append("file", file);
     fd.append("required_ppe", ppe.join(","));
     fd.append("model", model);
+    if (useVlm) fd.append("use_vlm", "true");
     xhr.send(fd);
   });
 }

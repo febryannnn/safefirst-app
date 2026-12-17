@@ -29,6 +29,7 @@ Upload footage, choose the required protective equipment, and get a report for e
 - [Project structure](#project-structure)
 - [Getting started](#getting-started)
 - [API](#api)
+- [VLM branch (optional)](#vlm-branch-optional)
 - [Configuration](#configuration)
 - [Limitations](#limitations)
 
@@ -114,10 +115,14 @@ Weights are in [`models/`](models) and stored with Git LFS. All three predict th
 │   ├── components/      UI components
 │   └── lib/             API client and types
 ├── backend/
-│   ├── modal_app.py     Modal app: API + one GPU worker per detector
-│   └── ppe/
-│       ├── config.py    environment-driven settings
-│       └── pipeline.py  detection, NMS, tracking, association, rendering
+│   ├── modal_app.py     Modal app: API + one GPU worker per detector (+ optional VLM worker)
+│   ├── ppe/
+│   │   ├── config.py    environment-driven settings
+│   │   ├── pipeline.py  detection, NMS, tracking, association, rendering
+│   │   └── vlm_samples.py  frame sampling for the VLM branch
+│   ├── vlm_safety/      scene recognizer, rule KB, safety judge, decision, adapter
+│   ├── configs/         rules_kb.yaml (16 rules, PPE per work area)
+│   └── tests/           backend tests (fake detector + mock VLM, no GPU)
 ├── models/              model weights (Git LFS)
 └── docs/                diagram and screenshots
 ```
@@ -197,6 +202,42 @@ curl -F file=@site.jpg -F required_ppe=helmet,vest -F model=yolo \
   "$API_URL/api/detect/image"
 ```
 
+## VLM branch (optional)
+
+When enabled, a frozen Qwen2.5-VL-7B (prompt-only, no fine-tuning) recognizes the work area (S1 general, S2 height, S3 lifting, S4 hot work), selects the matching rules from the knowledge base and judges the footage. It runs in its own Modal GPU class (`VlmWorker`), after the detector finishes, so the detector containers stay light.
+
+```bash
+cd backend
+VLM_ENABLED=1 modal run modal_app.py::download_vlm   # once: download the weights (~16 GB) to a Volume
+VLM_ENABLED=1 modal deploy modal_app.py
+curl -F file=@site.mp4 -F model=yolo -F use_vlm=true "$API_URL/api/detect/video"
+```
+
+How it uses the video:
+
+- Not every frame goes to the VLM. The detector and ByteTrack run at `PROCESS_FPS` (12), the VLM only receives about `VLM_SAMPLE_FPS` (1.7) frames per second, and every 3 sampled frames make one decision (a window of about 1.8 s).
+- All four PPE classes are associated to workers for the VLM, whatever PPE the user selected, because the required PPE follows the work area. The per-worker PPE result of the app itself is unchanged.
+- Worker ids are the app ids (ByteTrack id + 1).
+- A worker shorter than `VLM_MIN_WORKER_PX` (70 px) is marked uncertain by the VLM. The app keeps its own `MIN_PERSON_H` (40 px) for its status.
+- A VLM failure does not fail the job: the detector result is returned with `vlm.error` set.
+
+The result gets an optional `vlm` field and extra worker fields (the existing fields do not change):
+
+```jsonc
+"vlm": {
+  "status": "tidak_patuh",            // patuh | tidak_patuh | tidak_pasti | null (no window decided)
+  "scenes": ["S1", "S2"], "send_to_supervisor": false, "error": null,
+  "rules": { "#16": "…" },            // rule id -> text
+  "windows": [{ "frame": 40, "t": 1.6, "status": "patuh", "scenes": ["S1"], "rule_ids": [],
+                "violations": [{ "rule_id": "#19", "worker_id": 2, "source": "frames", "evidence": "…" }],
+                "workers": [{ "worker_id": 2, "status": "tidak_patuh", "missing": [], "rule_ids": ["#19"], "scenes": ["S1"] }] }]
+},
+"workers": [{ "worker_id": 2, "vlm_status": "tidak_patuh", "vlm_rule_ids": ["#19"] }],
+"timeline": [{ "frame": 40, "t": 1.6, "worker_id": 2, "event": "#19", "source": "vlm", "evidence": "…" }]
+```
+
+Run the backend tests (no GPU, uses a fake detector and a mock VLM): `cd backend && python -m pytest tests -q`.
+
 ## Configuration
 
 Backend settings are environment variables, read at deploy time.
@@ -214,11 +255,17 @@ Backend settings are environment variables, read at deploy time.
 | `MAX_DURATION_S` | `60` | Video length limit |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | CORS origins, comma-separated |
 | `PPE_GPU` | `L4` | Modal GPU type |
+| `VLM_ENABLED` | `0` | Set `1` at deploy to add the VLM worker and accept `use_vlm=true` |
+| `VLM_GPU` | `L4` | Modal GPU type of the VLM worker (bf16 7B needs about 17 GB) |
+| `VLM_BACKEND` | `hf` | `hf` (bf16), `hf4` (4-bit, less memory, slower) or `mock` (dry run) |
+| `VLM_SAMPLE_FPS` | `1.7` | Frames per second sent to the VLM |
+| `VLM_MIN_WORKER_PX` | `70` | Workers shorter than this are uncertain for the VLM |
 
 ## Limitations
 
 - This is an academic prototype. Do not use it as the only basis for safety decisions.
 - Accuracy has not been measured end to end on real CCTV footage.
+- The VLM branch has been tested with a fake detector and a mock backend here; the Qwen weights on a Modal GPU have not been run through this app yet.
 - ByteTrack has no re-identification. A worker who leaves the frame or is occluded for long can return with a new ID.
 - Very small or distant workers are hard to detect.
 - Person NMS can merge two people who overlap almost completely in crowded scenes.

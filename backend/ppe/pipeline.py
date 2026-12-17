@@ -207,6 +207,12 @@ def _split(d: sv.Detections, ppe: list[str]):
     return persons, pconf, d.xyxy[keep], d.class_id[keep]
 
 
+def _all_ppe(d: sv.Detections):
+    """Semua kelas APD (bukan hanya yang dipilih user): cabang VLM mewajibkan APD per area."""
+    keep = np.isin(d.class_id, [C.CLASS_NAMES.index(c) for c in C.PPE_CLASSES])
+    return d.xyxy[keep], d.class_id[keep]
+
+
 def crop_person(img: np.ndarray, box, pad: float = 0.12) -> np.ndarray:
     """Potong gambar ke satu orang (dengan sedikit margin)."""
     h, w = img.shape[:2]
@@ -235,7 +241,7 @@ def _model_info(name: str = C.DETECTOR_NAME) -> dict:
 
 
 # --------------------------------------------------------------------------- gambar
-def process_image(det: Detector, data: bytes, out_dir: str, job_id: str, ppe: list[str]) -> dict:
+def process_image(det: Detector, data: bytes, out_dir: str, job_id: str, ppe: list[str], vlm: bool = False) -> dict:
     t0 = time.time()
     arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if arr is None:
@@ -245,7 +251,8 @@ def process_image(det: Detector, data: bytes, out_dir: str, job_id: str, ppe: li
     persons, _, pb, pc = _split(d, ppe)
     order = np.argsort(persons[:, 0]) if len(persons) else []
     persons = persons[order] if len(persons) else persons
-    obs = associate(persons, pb, pc)
+    pb_all, pc_all = _all_ppe(d)  # asosiasi per kotak APD independen: hasil kelas terpilih tidak berubah
+    obs = associate(persons, pb_all, pc_all)
     workers, wids, statuses, miss = [], [], [], {}
     for i, (p, o) in enumerate(zip(persons, obs)):
         w = Worker(i + 1, 0, 0, req=ppe)
@@ -254,6 +261,12 @@ def process_image(det: Detector, data: bytes, out_dir: str, job_id: str, ppe: li
         workers.append(s), wids.append(w.wid), statuses.append(s["status"]), miss.update({w.wid: s["missing"]})
         _save_crop(out_dir, f"w{w.wid}", img, p)
     _attach_crops(out_dir, job_id, workers)
+    if vlm:
+        from .vlm_samples import VlmSampler
+
+        sp = VlmSampler(out_dir, "image", 0.0)
+        sp.offer(0, 0.0, img, wids, persons, dict(zip(wids, obs)))
+        sp.save()
     cv2.imwrite(os.path.join(out_dir, "annotated.jpg"), draw(img, persons, wids, statuses, pb, pc, miss), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return {
         "job_id": job_id,
@@ -264,7 +277,7 @@ def process_image(det: Detector, data: bytes, out_dir: str, job_id: str, ppe: li
 
 
 # --------------------------------------------------------------------------- video
-def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progress, ppe: list[str]) -> dict:
+def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progress, ppe: list[str], vlm: bool = False) -> dict:
     t0 = time.time()
     cap = cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
@@ -279,6 +292,11 @@ def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progre
                                high_conf_det_threshold=0.5, minimum_consecutive_frames=1)
     workers: dict[int, Worker] = {}
     events: list = []
+    sampler = None
+    if vlm:
+        from .vlm_samples import VlmSampler
+
+        sampler = VlmSampler(out_dir, "video", fps)
     writer, raw_path, size = None, os.path.join(out_dir, "raw.mp4"), None
     batch: list[tuple[int, np.ndarray]] = []
     done_frames = 0
@@ -296,7 +314,8 @@ def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progre
             pd = pd[pd.tracker_id >= 0] if len(pd) else pd
             wids, statuses, boxes, miss = [], [], [], {}
             if len(pd):
-                obs = associate(pd.xyxy, pb, pc)
+                pb_all, pc_all = _all_ppe(d)
+                obs = associate(pd.xyxy, pb_all, pc_all)
                 for box, tid, o in zip(pd.xyxy, pd.tracker_id, obs):
                     tid = int(tid) + 1  # worker_id mulai dari 1 (sama dengan gambar)
                     w = workers.setdefault(tid, Worker(tid, idx, idx, req=ppe))
@@ -316,6 +335,8 @@ def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progre
                     st = w.frame_status(True)
                     wids.append(tid), statuses.append(st), boxes.append(box)
                     miss[tid] = [c for c in ppe if not w.last_state[c]] if st == "tidak_patuh" else []
+            if sampler is not None:  # keadaan APD terhaluskan (semua 4 kelas) untuk jendela VLM
+                sampler.offer(idx, t, frame, wids, boxes, {i: workers[i].last_state for i in wids})
             ann = draw(frame, np.array(boxes).reshape(-1, 4), wids, statuses, pb, pc, miss)
             if writer is None:
                 size = (ann.shape[1] // 2 * 2, ann.shape[0] // 2 * 2)
@@ -340,6 +361,8 @@ def process_video(det: Detector, path: str, out_dir: str, job_id: str, on_progre
     if writer is None:
         raise ValueError("Video tidak berisi frame yang dapat dibaca")
     writer.release()
+    if sampler is not None:
+        sampler.save()
     # H.264 supaya bisa diputar di browser
     out_mp4 = os.path.join(out_dir, "annotated.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw_path, "-c:v", "libx264", "-pix_fmt", "yuv420p",

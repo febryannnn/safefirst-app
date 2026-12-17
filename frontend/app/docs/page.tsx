@@ -96,7 +96,7 @@ curl $API/api/jobs/1a4b33eeac7f
 # → {"status": "running", "progress": 0.42, ...}
 `}</CodeBlock>
           <div className="mt-4" />
-          <P><code className="rounded bg-muted px-1.5 py-0.5 text-sm text-foreground">required_ppe</code> takes one or more of <code className="text-foreground">helmet, vest, gloves, goggles</code>. If omitted, the server default is used. An empty or unknown value is rejected with 400. The optional <code className="text-foreground">model</code> field picks the detector: <code className="text-foreground">rfdetr</code> (default) or <code className="text-foreground">yolo</code>.</P>
+          <P><code className="rounded bg-muted px-1.5 py-0.5 text-sm text-foreground">required_ppe</code> takes one or more of <code className="text-foreground">helmet, vest, gloves, goggles</code>. If omitted, the server default is used. An empty or unknown value is rejected with 400. The optional <code className="text-foreground">model</code> field picks the detector: <code className="text-foreground">rfdetr</code> (default) or <code className="text-foreground">yolo</code>. The optional <code className="text-foreground">use_vlm</code> field (<code className="text-foreground">true</code>) adds the scene-aware VLM check when the server was deployed with it enabled; the result then has an extra <code className="text-foreground">vlm</code> object and per-worker <code className="text-foreground">vlm_status</code>. Otherwise it is rejected with 400.</P>
 
           <H2 id="results">Result format</H2>
           <CodeBlock label="result (abridged)">{`

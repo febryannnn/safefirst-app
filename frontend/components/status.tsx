@@ -1,10 +1,21 @@
 import { CheckCircle2, HelpCircle, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { PPEName, WorkerStatus } from "@/lib/types";
+import type { AreaCode, PPEName, TimelineEvent, WorkerStatus } from "@/lib/types";
 
 export const PPE_LABEL: Record<PPEName, string> = {
   helmet: "Helmet", vest: "Vest", gloves: "Gloves", goggles: "Goggles",
 };
+
+export const AREA_LABEL: Record<AreaCode, string> = {
+  S1: "General area", S2: "Work at height", S3: "Heavy equipment", S4: "Cutting / hot work",
+};
+
+/** Timeline text. PPE events look like "vest_missing"; VLM events carry a rule id such as "#19". */
+export function eventLabel(e: Pick<TimelineEvent, "event" | "source">, rules?: Record<string, string>): string {
+  if (e.source === "vlm" || e.event.startsWith("#")) return `Rule ${e.event}${rules?.[e.event] ? `: ${rules[e.event]}` : ""}`;
+  const [ppe] = e.event.split("_missing");
+  return `${PPE_LABEL[ppe as PPEName] ?? ppe} not detected`;
+}
 
 export const STATUS = {
   patuh: { label: "Compliant", icon: CheckCircle2, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },

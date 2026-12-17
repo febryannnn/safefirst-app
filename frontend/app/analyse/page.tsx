@@ -39,6 +39,7 @@ export default function Analyse() {
                 </div>
                 <dl className="space-y-2">
                   <div className="flex justify-between"><dt className="text-muted-foreground">Detector</dt><dd className="font-medium">{health.detector}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">VLM check</dt><dd className="font-medium">{health.vlm?.enabled ? "Available" : "Not enabled"}</dd></div>
                 </dl>
               </>
             )}
