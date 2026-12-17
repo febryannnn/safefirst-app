@@ -1,0 +1,89 @@
+# Rule Knowledge Base — 16 aturan (slide 8 proposal Kelompok 6).
+# Nomor aturan mengikuti 40 regulasi MonitorVLM; rompi & sarung tangan dari
+# SMKK (Permen PUPR 10/2021). Ubah file ini untuk menyesuaikan aturan K3 proyek.
+
+scenes:
+  S1:
+    name_id: Area umum
+    name_en: General construction area
+    definition_en: >-
+      Ordinary ground-level work area: walkways, site yard, building facade,
+      formwork, rebar tying, concrete or finishing work at ground level, and
+      material storage (piles of rebar, bricks, timber, pipes).
+    required_ppe: [helmet, vest]
+    rules: ["#16", "#19", "#24", "#10"]
+  S2:
+    name_id: Bekerja di ketinggian
+    name_en: Work at height
+    definition_en: >-
+      Workers on scaffolding, roofs, slab edges, ladders, openings or elevated
+      platforms where a fall of about 1.8 m or more is possible.
+    required_ppe: [helmet, vest, harness]
+    rules: ["#22", "#31", "#18", "#14"]
+    # Area ini bisa hanya sebagian dari gambar: APD/aturan tingkat pekerja hanya berlaku
+    # bagi pekerja yang menurut cek crop memang berada di ketinggian.
+    worker_check: at_height
+  S3:
+    name_id: Area alat berat
+    name_en: Heavy equipment area
+    definition_en: >-
+      Area where heavy equipment is present or operating: tower/mobile crane,
+      excavator, bulldozer, wheel/bucket loader, dump truck, concrete pump,
+      suspended loads or crane hooks.
+    required_ppe: [helmet, vest]
+    rules: ["#21", "#9", "#15", "#33"]
+  S4:
+    name_id: Pekerjaan material / potong
+    name_en: Material processing / cutting work
+    definition_en: >-
+      Cutting or hot work: workers cutting, grinding or welding metal, rebar,
+      wood or masonry with grinders, cutters, saws, welding or torch sets;
+      sparks, flames or flying debris may be present. Stored material or rebar
+      tying without cutting is S1, not S4.
+    required_ppe: [helmet, vest, gloves, goggles]
+    rules: ["#12", "#2", "#3", "#39"]
+    # gloves/goggles hanya wajib bagi pekerja yang sedang memotong/menggerinda/mengelas.
+    worker_check: hot_work
+
+# Satu gambar bisa berisi beberapa area sekaligus (mis. S1 + S2). Aturan & APD = gabungan
+# area yang terdeteksi, dengan dua tingkat:
+#   scene  : dicek Safety Judge pada 3 frame utuh (perilaku, posisi terhadap alat berat, dll.)
+#   worker : dicek per crop pekerja, hanya untuk pekerja yang memenuhi worker_check areanya
+# Aturan yang tidak ada di daftar ini bertingkat scene.
+worker_level_rules: ["#31"]
+
+# Aturan area dasar yang SELALU ikut (helm, HP, merokok, memanjat pagar berlaku di mana pun
+# di proyek), juga bila VLM hanya melihat S2/S3/S4. Isi null untuk mematikan.
+base_scene: S1
+
+# PPE yang TIDAK bisa dideteksi YOLO (tidak ada di dataset) -> dicek VLM dari crop pekerja.
+vlm_checked_ppe: [harness]
+
+# Rule ID yang dilaporkan bila APD wajib tidak terdeteksi pada pekerja.
+# helmet & harness punya nomor MonitorVLM; sisanya kode SMKK.
+missing_ppe_rule:
+  helmet: "#16"
+  harness: "#31"
+  vest: "SMKK-VEST"
+  gloves: "SMKK-GLOVES"
+  goggles: "SMKK-GOGGLES"
+
+rules:
+  "#16": {id: Tidak memakai helm, en: Worker not wearing a safety helmet}
+  "#19": {id: Memakai HP di area kerja, en: Using a mobile phone in the work area}
+  "#24": {id: Merokok, en: Smoking on site}
+  "#10": {id: Memanjat pagar pengaman, en: Climbing over a safety fence or guardrail}
+  "#22": {id: Bekerja di tepi/bukaan tanpa harness, en: Working at an edge or opening without a safety harness}
+  "#31": {id: Tidak memakai sabuk pengaman di ketinggian, en: Not wearing a safety belt/harness when working at height}
+  "#18": {id: Memanjat railing tanpa pelindung jatuh, en: Climbing a railing without fall protection}
+  "#14": {id: Melempar benda dari ketinggian, en: Throwing objects down from height}
+  # #21 diadaptasi: MonitorVLM hanya crane; excavator ditambahkan (radius putar / titik buta
+  # operator) supaya cocok dengan rule 4 ConstructionSite 10k (RM #4).
+  "#21": {id: Terlalu dekat crane/excavator saat beroperasi (adaptasi), en: "Standing too close to an operating crane or excavator (inside its swing radius or in the operator's blind spot)"}
+  "#9":  {id: Berdiri di zona jatuh, en: Standing in a falling-object / drop zone}
+  "#15": {id: Berada di bawah beban tergantung (adaptasi), en: Standing or walking under a suspended load}
+  "#33": {id: Bekerja dari bucket loader yang terangkat, en: Working from a raised loader bucket}
+  "#12": {id: Gerinda tanpa kacamata, en: Grinding without safety goggles}
+  "#2":  {id: Berdiri di depan gerinda/pemotong yang menyala, en: Standing in front of a running grinder or cutter (in the spark/debris path)}
+  "#3":  {id: Membersihkan serpihan logam dengan tangan, en: Clearing metal chips/debris with bare hands}
+  "#39": {id: Api terbuka tanpa izin, en: Open flame or hot work without a permit or fire watch}

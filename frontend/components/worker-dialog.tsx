@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { mediaUrl } from "@/lib/api";
 import type { DetectionResult, PPEName, Worker } from "@/lib/types";
-import { PPE_LABEL, StatusBadge } from "./status";
+import { AREA_LABEL, eventLabel, PPE_LABEL, StatusBadge } from "./status";
 
 const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -19,6 +19,10 @@ export function WorkerDialog({
 }: { r: DetectionResult; worker: Worker | null; onClose: () => void; onSeek: (t: number) => void }) {
   const isVideo = r.media.type === "video";
   const events = worker ? r.timeline.filter((e) => e.worker_id === worker.worker_id) : [];
+  const rules = r.vlm?.rules ?? {};
+  const areas = worker
+    ? [...new Set((r.vlm?.windows ?? []).flatMap((w) => w.workers.find((x) => x.worker_id === worker.worker_id)?.scenes ?? []))].sort()
+    : [];
   const checked = (Object.keys(PPE_LABEL) as PPEName[]).filter((p) => r.required_ppe.includes(p));
 
   return (
@@ -65,6 +69,18 @@ export function WorkerDialog({
                   </div>
                 )}
 
+                {worker.vlm_status && (
+                  <div className="space-y-1.5 rounded-xl p-3 text-sm ring-1 ring-foreground/10">
+                    <p className="flex flex-wrap items-center gap-2 font-medium">Scene-aware check (VLM) <StatusBadge status={worker.vlm_status} /></p>
+                    {areas.length > 0 && <p className="text-muted-foreground">Work area: {areas.map((a) => `${a} · ${AREA_LABEL[a]}`).join(", ")}</p>}
+                    {worker.vlm_rule_ids && worker.vlm_rule_ids.length > 0 ? (
+                      <ul className="space-y-1">
+                        {worker.vlm_rule_ids.map((id) => <li key={id}><span className="font-medium text-red-700">{id}</span> {rules[id] ?? ""}</li>)}
+                      </ul>
+                    ) : <p className="text-muted-foreground">No rule violations found for this worker.</p>}
+                  </div>
+                )}
+
                 {isVideo && (
                   <p className="text-sm text-muted-foreground">
                     On screen from {fmtT(worker.first_frame / (r.media.fps ?? 25))} to {fmtT(worker.last_frame / (r.media.fps ?? 25))}.
@@ -89,7 +105,7 @@ export function WorkerDialog({
                         )}
                         <span>
                           <span className="flex items-center gap-1 text-muted-foreground"><Clock className="size-3.5" /> {fmtT(e.t)}</span>
-                          <span className="text-red-700">{PPE_LABEL[e.event.split("_missing")[0] as PPEName] ?? e.event} not detected</span>
+                          <span className="text-red-700">{eventLabel(e, r.vlm?.rules)}</span>
                           <span className="block text-xs text-muted-foreground">Jump to this moment</span>
                         </span>
                       </button>

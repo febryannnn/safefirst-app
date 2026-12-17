@@ -29,6 +29,12 @@ SMOOTH_WINDOW = _i("SMOOTH_WINDOW", 9)  # suara mayoritas pada N frame terproses
 MIN_PERSON_H = _i("MIN_PERSON_H", 40)  # px (setelah resize); lebih kecil -> tidak_pasti
 PROCESS_FPS = _f("PROCESS_FPS", 12)  # target fps terproses; sisanya di-skip (stride)
 
+# Cabang VLM (opsional, dijalankan di worker GPU terpisah; lihat modal_app.py `VlmWorker`)
+VLM_ENABLED = os.environ.get("VLM_ENABLED", "0") == "1"
+VLM_BACKEND = os.environ.get("VLM_BACKEND", "hf")  # hf (bf16, L4 24 GB) | hf4 (4-bit) | mock
+VLM_SAMPLE_FPS = _f("VLM_SAMPLE_FPS", 1.7)  # frame yang dikirim ke VLM per detik video (3 frame = 1 keputusan)
+VLM_MIN_WORKER_PX = _i("VLM_MIN_WORKER_PX", 70)  # pekerja lebih pendek -> VLM menandai tidak pasti (MIN_PERSON_H=40 milik app)
+
 MAX_UPLOAD_MB = _i("MAX_UPLOAD_MB", 100)
 MAX_DURATION_S = _i("MAX_DURATION_S", 60)  # [ISI] batas durasi video; default 60 detik demi biaya
 JOB_TTL_H = _i("JOB_TTL_H", 24)
