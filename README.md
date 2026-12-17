@@ -36,7 +36,7 @@ Upload footage, choose the required protective equipment, and get a report for e
 ## Features
 
 - **Photo and video input.** In videos, each worker is tracked across frames with ByteTrack.
-- **Selectable detector.** Run the analysis with RF-DETR Medium or YOLO26 Medium.
+- **Selectable detector.** Run the analysis with RF-DETR Medium, YOLO26 Medium or D-FINE.
 - **Selectable rules.** Require any combination of helmet, vest, gloves and goggles.
 - **Per-worker report.** Click a worker to see what was checked, what is missing and a cropped photo of that person.
 - **Violation timeline.** For videos, jump straight to the second a violation was detected.
@@ -63,7 +63,7 @@ Each worker opens into a report with the violations and a crop from the original
 
 ## Pipeline
 
-<img src="docs/pipeline.webp" alt="SafeFirst pipeline: a PPE detection branch and a scene-aware VLM rule branch feeding a compliance decision" width="100%">
+<img src="docs/pipeline.png" alt="SafeFirst pipeline: a PPE detection branch and a scene-aware VLM rule branch feeding a compliance decision" width="100%">
 
 The system is designed as two branches that meet in a decision stage:
 
@@ -75,15 +75,15 @@ The system is designed as two branches that meet in a decision stage:
 
 | Component | Status |
 |---|---|
-| PPE detector (RF-DETR Medium, YOLO26 Medium) | ✅ In this repository |
-| PPE to worker association | ✅ In this repository |
-| Person NMS, ByteTrack tracking, temporal smoothing (video) | ✅ In this repository |
-| Deterministic PPE check | ✅ In this repository, with required PPE selected by the user |
-| Web app and per-worker report | ✅ In this repository |
-| VLM scene recognizer and rule knowledge base | 🧪 In this repository, opt-in (`VLM_ENABLED=1`), see [VLM branch](#vlm-branch-optional) |
-| VLM safety judge and uncertain-case re-check | 🧪 In this repository, opt-in, see [VLM branch](#vlm-branch-optional) |
+| PPE detector (RF-DETR Medium, YOLO26 Medium, D-FINE) | In this repository |
+| PPE to worker association | In this repository |
+| Person NMS, ByteTrack tracking, temporal smoothing (video) | In this repository |
+| Deterministic PPE check | In this repository, with required PPE selected by the user |
+| Web app and per-worker report | In this repository |
+| VLM scene recognizer and rule knowledge base | In this repository |
+| VLM safety judge and uncertain-case re-check | In this repository |
 
-> The diagram shows YOLO11 as the reference detector. The current app runs RF-DETR Medium and YOLO26 Medium, which fill the same role.
+> The diagram shows YOLO11 as the reference detector. The current app runs RF-DETR Medium, YOLO26 Medium or D-FINE in the same role.
 
 ## Models
 
@@ -91,9 +91,9 @@ Weights are in [`models/`](models) and stored with Git LFS. All three predict th
 
 | Model | File | Size | Training resolution | Used in the app |
 |---|---|---:|---:|---|
-| RF-DETR Medium | [`models/rfdetr.pt`](models/rfdetr.pt) | 135 MB | 704 px | ✅ `model=rfdetr` (default) |
-| YOLO26 Medium | [`models/yolom26.pt`](models/yolom26.pt) | 44 MB | 1280 px | ✅ `model=yolo` |
-| D-FINE | [`models/dfine.pt`](models/dfine.pt) | 78 MB | 640 px | ⏳ Weights available, not integrated yet |
+| RF-DETR Medium | [`models/rfdetr.pt`](models/rfdetr.pt) | 135 MB | 704 px | `model=rfdetr` (default) |
+| YOLO26 Medium | [`models/yolom26.pt`](models/yolom26.pt) | 44 MB | 1280 px | `model=yolo` |
+| D-FINE | [`models/dfine.pt`](models/dfine.pt) | 78 MB | 640 px | `model=dfine` |
 
 ## Tech stack
 
@@ -102,7 +102,7 @@ Weights are in [`models/`](models) and stored with Git LFS. All three predict th
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui |
 | Backend API | Python 3.11, FastAPI |
 | Infrastructure | Modal (serverless, NVIDIA L4 GPU) |
-| Detection | PyTorch, `rfdetr`, `ultralytics` |
+| Detection | PyTorch, `rfdetr`, `ultralytics`, `transformers` |
 | Tracking | ByteTrack via `trackers`, `supervision` |
 | Image and video processing | OpenCV, FFmpeg |
 
@@ -152,14 +152,13 @@ modal setup
 modal volume create ppe-weights
 modal volume put ppe-weights models/rfdetr.pt /rfdetr.pt
 modal volume put ppe-weights models/yolom26.pt /yolom26.pt
+modal volume put ppe-weights models/dfine.pt /dfine.pt
 ```
 
 ### 3. Deploy the backend
 
 ```bash
 cd backend
-DETECTOR_WEIGHTS=/weights/rfdetr.pt \
-YOLO_WEIGHTS=/weights/yolom26.pt \
 ALLOWED_ORIGINS=http://localhost:3000 \
 modal deploy modal_app.py
 ```
@@ -196,8 +195,7 @@ Both `POST` endpoints accept `multipart/form-data`:
 |---|---|---|
 | `file` | yes | Image or video file |
 | `required_ppe` | no | Comma-separated: `helmet`, `vest`, `gloves`, `goggles` |
-| `model` | no | `rfdetr` (default) or `yolo` |
-| `use_vlm` | no | `true` adds the scene-aware VLM check (needs a server deployed with `VLM_ENABLED=1`) |
+| `model` | no | `rfdetr` (default), `yolo` or `dfine` |
 
 ```bash
 curl -F file=@site.jpg -F required_ppe=helmet,vest -F model=yolo \
@@ -246,8 +244,9 @@ Backend settings are environment variables, read at deploy time.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DETECTOR_WEIGHTS` | `/weights/rfdetr_medium_ep14.ckpt` | RF-DETR weights path in the Modal volume |
-| `YOLO_WEIGHTS` | `/weights/yolo26m_1280.pt` | YOLO weights path in the Modal volume |
+| `DETECTOR_WEIGHTS` | `/weights/rfdetr.pt` | RF-DETR weights path in the Modal volume |
+| `YOLO_WEIGHTS` | `/weights/yolom26.pt` | YOLO weights path in the Modal volume |
+| `DFINE_WEIGHTS` | `/weights/dfine.pt` | D-FINE weights path in the Modal volume |
 | `CONF` | `0.25` | Detection confidence threshold |
 | `PERSON_NMS_IOU` | `0.7` | IoU above which two person boxes are treated as one |
 | `REQUIRED_PPE` | `helmet,vest` | PPE required when a request does not specify any |
