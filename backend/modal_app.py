@@ -22,23 +22,27 @@ import uuid
 import modal
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402 (dipakai di api(); fastapi ada di kedua image)
 
-APP_NAME = "ppe-monitor"
+APP_NAME = os.environ.get("APP_NAME", "ppe-monitor")
+_SFX = "" if APP_NAME == "ppe-monitor" else "-" + APP_NAME.removeprefix("ppe-monitor-")  # app uji: Volume/Dict terpisah
 GPU = os.environ.get("PPE_GPU", "L4")  # L4 ~ USD 0,80/jam; T4 lebih murah tapi lebih lambat
 
 app = modal.App(APP_NAME)
-weights_vol = modal.Volume.from_name("ppe-weights", create_if_missing=True)
-jobs_vol = modal.Volume.from_name("ppe-jobs", create_if_missing=True)
-jobs_state = modal.Dict.from_name("ppe-jobs-state", create_if_missing=True)
+weights_vol = modal.Volume.from_name("ppe-weights" + _SFX, create_if_missing=True)
+jobs_vol = modal.Volume.from_name("ppe-jobs" + _SFX, create_if_missing=True)
+jobs_state = modal.Dict.from_name("ppe-jobs-state" + _SFX, create_if_missing=True)
 
 # Env diteruskan dari mesin deploy ke container.
 _ENV_KEYS = ["CONF", "REQUIRED_PPE", "MAX_UPLOAD_MB", "MAX_DURATION_S", "ALLOWED_ORIGINS", "PROCESS_FPS",
              "DETECTOR_WEIGHTS", "YOLO_WEIGHTS", "YOLO_IMGSZ",
              "VLM_ENABLED", "VLM_BACKEND", "VLM_SAMPLE_FPS", "VLM_MIN_WORKER_PX"]
+# Variabel yang dibaca saat import modul harus ikut ke container (modul diimpor ulang di sana).
+_IMPORT_ENV = {k: os.environ[k] for k in ("APP_NAME", "VLM_ENABLED", "VLM_GPU") if k in os.environ}
 cfg = modal.Secret.from_dict({k: os.environ[k] for k in _ENV_KEYS if k in os.environ} or {"_": "1"})
 
 api_image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install("fastapi[standard]", "httpx", "opencv-python-headless", "numpy")
+    .env(_IMPORT_ENV)
     .add_local_python_source("ppe")
 )
 gpu_image = (
@@ -46,6 +50,7 @@ gpu_image = (
     .apt_install("ffmpeg", "libgl1", "libglib2.0-0")
     .pip_install("rfdetr==1.13.2", "supervision==0.33.4", "trackers==2.7.1", "opencv-python-headless", "httpx", "fastapi",
                  "pyyaml", "pillow")
+    .env(_IMPORT_ENV)
     .add_local_python_source("ppe", "vlm_safety")  # vlm_safety: pemilih frame + penggabung hasil VLM (tanpa torch)
 )
 
@@ -54,18 +59,19 @@ yolo_image = (
     .apt_install("ffmpeg", "libgl1", "libglib2.0-0")
     .pip_install("ultralytics==8.4.239", "supervision==0.33.4", "trackers==2.7.1", "opencv-python-headless", "httpx", "fastapi",
                  "pyyaml", "pillow")
+    .env(_IMPORT_ENV)
     .add_local_python_source("ppe", "vlm_safety")
 )
 
 VLM_ENABLED = os.environ.get("VLM_ENABLED", "0") == "1"  # dibaca saat deploy
 VLM_GPU = os.environ.get("VLM_GPU", "L4")  # Qwen2.5-VL-7B bf16 ~17 GB: cukup di L4 (24 GB)
 VLM_MODEL_ID = "Qwen/Qwen2.5-VL-7B-Instruct"
-vlm_models_vol = modal.Volume.from_name("ppe-vlm-models", create_if_missing=True)
+vlm_models_vol = modal.Volume.from_name("ppe-vlm-models" + _SFX, create_if_missing=True)
 vlm_image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install("torch==2.5.1", "torchvision==0.20.1", "transformers==4.51.3", "accelerate==1.6.0",
                  "bitsandbytes==0.45.5", "huggingface_hub==0.30.2", "pillow", "pyyaml", "fastapi")  # fastapi: import di atas modul
-    .env({"HF_HOME": "/models/hf", "TOKENIZERS_PARALLELISM": "false"})
+    .env({"HF_HOME": "/models/hf", "TOKENIZERS_PARALLELISM": "false", **_IMPORT_ENV})
     .add_local_python_source("vlm_safety")
     .add_local_dir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "configs"), "/root/configs")  # rules_kb.yaml
 )
